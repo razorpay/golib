@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: [ self-hosted, non-api ]
+    runs-on: ubuntu-24.04
 
     name: Run Tests
     steps:
