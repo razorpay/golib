@@ -16,10 +16,10 @@ imports:
 	goimports -w .
 
 obs-stack-up:
-	docker-compose -f ./tests/testdata/docker-compose.yaml up -d
+	docker compose -f ./tests/testdata/docker-compose.yaml up -d
 
 obs-stack-down:
-	docker-compose -f ./tests/testdata/docker-compose.yaml down
+	docker compose -f ./tests/testdata/docker-compose.yaml down
 
 run-example:
 	make obs-stack-up

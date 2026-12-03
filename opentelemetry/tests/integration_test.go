@@ -4,9 +4,12 @@ package tests
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"io"
 	"net/http"
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,7 +20,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	tc "github.com/testcontainers/testcontainers-go/modules/compose"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	api "go.opentelemetry.io/otel/metric"
@@ -32,16 +34,23 @@ const (
 )
 
 func setupObservabilityStack(t *testing.T) {
-	compose, err := tc.NewDockerCompose("testdata/docker-compose.yaml")
-	assert.NoError(t, err, "NewDockerComposeAPI()")
+	t.Helper()
+
+	project := "golib-" + strings.ToLower(rand.Text())
+	composeArgs := []string{"compose", "--project-name", project, "--file", "testdata/docker-compose.yaml"}
+	runCompose := func(ctx context.Context, args ...string) ([]byte, error) {
+		return exec.CommandContext(ctx, "docker", append(composeArgs, args...)...).CombinedOutput()
+	}
 
 	t.Cleanup(func() {
-		assert.NoError(t, compose.Down(context.Background(), tc.RemoveOrphans(true), tc.RemoveImagesLocal), "compose.Down()")
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		output, err := runCompose(ctx, "down", "--remove-orphans")
+		assert.NoError(t, err, "docker compose down: %s", output)
 	})
 
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	assert.NoError(t, compose.Up(ctx, tc.Wait(true)), "compose.Up()")
+	output, err := runCompose(t.Context(), "up", "--wait", "--wait-timeout", "120")
+	require.NoError(t, err, "docker compose up: %s", output)
 }
 
 // TestInstrumentation creates the observability stack using docker which receives the telemetry data

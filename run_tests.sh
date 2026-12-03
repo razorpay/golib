@@ -14,7 +14,7 @@ run_tests_recursive() {
   for d in */; do
     cd "$d"
     if has_go_mod $d; then
-      mod_version=`sed -En 's/^go[[:space:]]+([[:digit:].]+)$/\1/p' go.mod`;
+      mod_version=$(sed -En 's/^go[[:space:]]+([[:digit:]]+\.[[:digit:]]+)(\.[[:digit:]]+)?$/\1/p' go.mod)
       printf '%s\n' "$d module go version - $go_version"
       if [ "$go_version" = "$mod_version" ]; then
         printf '%s\n' "----------- Testing module - $d -------------------"
