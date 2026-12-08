@@ -2,8 +2,12 @@ package prometheus
 
 import (
 	"context"
+	"io"
+	"net/http"
 	"testing"
 	"time"
+
+	prom "github.com/prometheus/client_golang/prometheus"
 
 	"github.com/stretchr/testify/require"
 )
@@ -67,4 +71,66 @@ func TestExporter(t *testing.T) {
 	require.True(t, ok)
 	cancel()
 	time.Sleep(time.Millisecond * 200)
+}
+
+func TestDefaultRegistryPrefixes(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	keep := prom.NewCounter(prom.CounterOpts{Name: "authz_test_kept_total", Help: "kept"})
+	drop := prom.NewCounter(prom.CounterOpts{Name: "other_test_dropped_total", Help: "dropped"})
+	prom.MustRegister(keep, drop)
+	defer prom.Unregister(keep)
+	defer prom.Unregister(drop)
+	keep.Inc()
+	drop.Inc()
+
+	_, err := CreateExporter(ctx, map[string]interface{}{
+		"port":                      9097,
+		"default_registry_prefixes": []interface{}{"authz_"},
+	})
+	require.NoError(t, err)
+
+	var body string
+	require.Eventually(t, func() bool {
+		resp, err := http.Get("http://localhost:9097/metrics")
+		if err != nil {
+			return false
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		body = string(b)
+		return resp.StatusCode == http.StatusOK
+	}, 5*time.Second, 50*time.Millisecond)
+
+	require.Contains(t, body, "authz_test_kept_total 1")
+	require.NotContains(t, body, "other_test_dropped_total")
+	// The default registry's own go/process collectors must not clash with this registry's.
+	require.Contains(t, body, "go_goroutines")
+}
+
+func TestDefaultRegistryPrefixesOffByDefault(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	c := prom.NewCounter(prom.CounterOpts{Name: "authz_test_off_total", Help: "off"})
+	prom.MustRegister(c)
+	defer prom.Unregister(c)
+	c.Inc()
+
+	_, err := CreateExporter(ctx, map[string]interface{}{"port": 9098})
+	require.NoError(t, err)
+
+	var body string
+	require.Eventually(t, func() bool {
+		resp, err := http.Get("http://localhost:9098/metrics")
+		if err != nil {
+			return false
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		body = string(b)
+		return resp.StatusCode == http.StatusOK
+	}, 5*time.Second, 50*time.Millisecond)
+	require.NotContains(t, body, "authz_test_off_total")
 }
